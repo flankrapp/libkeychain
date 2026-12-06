@@ -146,8 +146,39 @@ mod keychain {
     /// `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
 
+    /// `errSecInteractionNotAllowed`: the login Keychain is locked in this
+    /// session and cannot ask to be unlocked (ssh, an agent's shell).
+    const INTERACTION_NOT_ALLOWED: i32 = -25308;
+
+    /// What to do about [`INTERACTION_NOT_ALLOWED`], told to a program that
+    /// is not signed with a developer identity.
+    pub(super) const UNLOCK_HINT: &str = "this session cannot unlock the \
+        login Keychain: run `security unlock-keychain \
+        ~/Library/Keychains/login.keychain-db` in it first, or start the \
+        program from the desktop session";
+
     fn describe(error: security_framework::base::Error) -> String {
-        format!("keychain: {error} ({})", error.code())
+        let code = error.code();
+        if code == INTERACTION_NOT_ALLOWED && !developer_signed() {
+            format!("keychain: {error} ({code}); {UNLOCK_HINT}")
+        } else {
+            format!("keychain: {error} ({code})")
+        }
+    }
+
+    /// Whether this program is signed with a developer identity (a
+    /// certificate from Apple naming a team), not ad hoc or unsigned as a
+    /// program built by cargo is.
+    pub(super) fn developer_signed() -> bool {
+        use security_framework::os::macos::code_signing::{Flags, SecCode, SecRequirement};
+        let Ok(requirement) = "anchor apple generic and certificate leaf[subject.OU] exists"
+            .parse::<SecRequirement>()
+        else {
+            return false;
+        };
+        SecCode::for_self(Flags::NONE)
+            .and_then(|code| code.check_validity(Flags::NONE, &requirement))
+            .is_ok()
     }
 
     pub(super) fn get(service: &str, account: &str) -> Result<Option<Vec<u8>>, String> {
@@ -212,6 +243,11 @@ mod tests {
         assert_eq!(backend.delete("k"), Ok(true));
         assert_eq!(backend.delete("k"), Ok(false));
         assert_eq!(backend.supported_flags() & FLAG_DEVICE_UNLOCK_REQUIRED, 0);
+    }
+
+    #[test]
+    fn a_program_built_by_cargo_is_not_developer_signed() {
+        assert!(!keychain::developer_signed());
     }
 
     #[test]
