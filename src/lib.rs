@@ -4,10 +4,12 @@
 //! * `vault`: the object-safe key-vault traits a key's user takes
 //!   (`KeyVault`, `BlobStore`, `NoiseKey`), with `NoiseSecret` and
 //!   `MemoryVault`.
-//! * `engine`: the key-store engine, which seals a key of a kind
-//!   (`SecretKey`) into a platform store and lends it for one call
-//!   (`generate`, `public`, `with_key`, `delete`), generic over the
-//!   `Backend` trait a platform store implements.
+//! * [`engine`]: the key-store engine, which seals a key of a kind
+//!   ([`SecretKey`](engine::SecretKey)) into a platform store and lends it
+//!   for one call ([`generate`](engine::generate),
+//!   [`public`](engine::public), [`with_key`](engine::with_key),
+//!   [`delete`](engine::delete)), generic over the
+//!   [`Backend`](engine::Backend) trait a platform store implements.
 //! * `adapter`: any engine backend as a `KeyVault` (`EngineVault`), with
 //!   X25519 keys of an app's kind (`X25519`, `NoiseKind`).
 //! * `macos` (feature `macos-keychain`): the login Keychain, as a backend
@@ -20,3 +22,7 @@
 //! `Backend`. Every user pins the same libkeychain rev, so a program builds
 //! one copy of this code, and one engine lock, however many of these
 //! libraries it uses.
+
+pub mod engine;
+#[cfg(feature = "memory")]
+pub mod memory;

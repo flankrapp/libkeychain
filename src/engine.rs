@@ -2,14 +2,36 @@
 //! ([`SecretKey`]) are generated, sealed and validated here, and lent to the
 //! adapter's code for one call ([`with_key`]). Only the public value leaves.
 //!
-//! This file is the same, byte for byte, in libmobile and libdevice
-//! (libmorph's key store plan, `20261022_06_KEY_STORE_PLAN.md`); the
-//! platform half is `key_store/vault.rs`. Change it in libmobile first, then
-//! copy it.
-
-mod vault;
-
-pub use vault::Vault;
+//! The platform half is a [`Backend`]: the macOS login Keychain
+//! (`macos::KeychainBackend`), Android's Keystore (in libmobile), or memory
+//! (`memory::MemoryBackend`). This is the one copy of the engine that
+//! libdevice and libmobile each carried (libmorph's key store plan,
+//! `20261022_06_KEY_STORE_PLAN.md`); both re-export it.
+//!
+//! A [`SealToken`] cannot be made outside the crate:
+//!
+//! ```compile_fail,E0423
+//! let token = libkeychain::engine::SealToken(());
+//! ```
+//!
+//! nor kept past the call that lends it:
+//!
+//! ```compile_fail,E0521
+//! use libkeychain::engine::SealToken;
+//! static mut KEPT: Option<&'static SealToken> = None;
+//! fn keep(token: &SealToken) {
+//!     unsafe { KEPT = Some(token) };
+//! }
+//! ```
+//!
+//! and [`with_key`] cannot hand the key out of its closure:
+//!
+//! ```compile_fail
+//! use libkeychain::engine::{Backend, SecretKey, with_key};
+//! fn leak<K: SecretKey>(backend: &dyn Backend) -> &K {
+//!     with_key::<K, _>(backend, "k", |key| key).unwrap()
+//! }
+//! ```
 
 use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -74,6 +96,23 @@ impl fmt::Display for KeyStoreError {
 
 impl std::error::Error for KeyStoreError {}
 
+/// A platform key store: named items of `[flags][sealed envelope]`. The
+/// engine's whole view of where keys live; not a security boundary.
+///
+/// The engine checks names before calling it and holds its lock around
+/// each call, so a backend need not serialize its own calls.
+pub trait Backend: Send + Sync {
+    /// The flags this store enforces ([`FLAG_DEVICE_UNLOCK_REQUIRED`], …).
+    fn supported_flags(&self) -> u8;
+    /// The stored flags and envelope of `name`, or `None`.
+    #[allow(clippy::type_complexity)]
+    fn get(&self, name: &str) -> Result<Option<(u8, Zeroizing<Vec<u8>>)>, KeyStoreError>;
+    /// Store `envelope` with `flags` as `name`, replacing any.
+    fn put(&self, name: &str, flags: u8, envelope: &[u8]) -> Result<(), KeyStoreError>;
+    /// Remove `name`. `true` if there was one.
+    fn delete(&self, name: &str) -> Result<bool, KeyStoreError>;
+}
+
 /// A private key type, implemented by its adapter. Keep its fields private,
 /// and its secret behind a heap pointer (`Box<[u8; 32]>`): Rust moves are
 /// copies that leave the old bytes behind.
@@ -103,7 +142,7 @@ fn lock() -> MutexGuard<'static, ()> {
 /// A new key called `name`, replacing any earlier one. Returns its public
 /// value; the private key is dropped (and cleared) before return.
 pub fn generate<K: SecretKey>(
-    vault: &Vault,
+    vault: &(impl Backend + ?Sized),
     name: &str,
     flags: u8,
 ) -> Result<K::Public, KeyStoreError> {
@@ -122,14 +161,17 @@ pub fn generate<K: SecretKey>(
 }
 
 /// The public value of the key called `name`.
-pub fn public<K: SecretKey>(vault: &Vault, name: &str) -> Result<K::Public, KeyStoreError> {
+pub fn public<K: SecretKey>(
+    vault: &(impl Backend + ?Sized),
+    name: &str,
+) -> Result<K::Public, KeyStoreError> {
     Ok(load::<K>(vault, name)?.public())
 }
 
 /// Lend the private key to `f` for this call only. `f` cannot return the
 /// borrow. The lock is not held while `f` runs, so `f` may use the store.
 pub fn with_key<K: SecretKey, R>(
-    vault: &Vault,
+    vault: &(impl Backend + ?Sized),
     name: &str,
     f: impl FnOnce(&K) -> R,
 ) -> Result<R, KeyStoreError> {
@@ -138,14 +180,14 @@ pub fn with_key<K: SecretKey, R>(
 }
 
 /// Remove the key called `name`. `true` if there was one.
-pub fn delete(vault: &Vault, name: &str) -> Result<bool, KeyStoreError> {
+pub fn delete(vault: &(impl Backend + ?Sized), name: &str) -> Result<bool, KeyStoreError> {
     check_name(name)?;
     let _guard = lock();
     vault.delete(name)
 }
 
 /// Read, check and unseal; migrate an older accepted kind.
-fn load<K: SecretKey>(vault: &Vault, name: &str) -> Result<K, KeyStoreError> {
+fn load<K: SecretKey>(vault: &(impl Backend + ?Sized), name: &str) -> Result<K, KeyStoreError> {
     check_name(name)?;
     let stored = {
         let _guard = lock();
@@ -173,7 +215,7 @@ fn load<K: SecretKey>(vault: &Vault, name: &str) -> Result<K, KeyStoreError> {
 /// Seal `key` again under `K::KIND`, unless the stored envelope changed
 /// since it was read (a concurrent `generate` wins).
 fn migrate<K: SecretKey>(
-    vault: &Vault,
+    vault: &(impl Backend + ?Sized),
     name: &str,
     flags: u8,
     read: &[u8],
@@ -243,13 +285,14 @@ pub(crate) fn check_name(name: &str) -> Result<(), KeyStoreError> {
 }
 
 #[doc(hidden)]
-pub const ENGINE_SOURCE: &str = include_str!("key_store.rs");
+pub const ENGINE_SOURCE: &str = include_str!("engine.rs");
 
-#[cfg(all(test, feature = "test-vault"))]
+#[cfg(all(test, feature = "memory"))]
 // The thread_local below is `const`; the lint misfires on some targets.
 #[allow(clippy::missing_const_for_thread_local)]
 mod tests {
     use super::*;
+    use crate::memory::MemoryBackend as Vault;
     use std::cell::RefCell;
     use std::sync::atomic::{AtomicU8, Ordering};
     use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -327,7 +370,7 @@ mod tests {
 
     #[test]
     fn generate_public_and_replace() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         let first = generate::<V1>(&vault, "k", 0).unwrap();
         assert_eq!(public::<V1>(&vault, "k"), Ok(first));
         let second = generate::<V1>(&vault, "k", 0).unwrap();
@@ -337,7 +380,7 @@ mod tests {
 
     #[test]
     fn with_key_lends_and_may_reenter() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         let public = generate::<V1>(&vault, "k", 0).unwrap();
         let seen = with_key::<V1, _>(&vault, "k", |key| {
             // The store again, from inside the closure.
@@ -350,7 +393,7 @@ mod tests {
 
     #[test]
     fn kinds() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         generate::<V2>(&vault, "k", 0).unwrap();
         assert_eq!(
             public::<V1>(&vault, "k"),
@@ -360,7 +403,7 @@ mod tests {
 
     #[test]
     fn migration_keeps_the_key_and_flags() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         let public = generate::<V1>(&vault, "k", FLAG_DEVICE_UNLOCK_REQUIRED).unwrap();
         assert_eq!(super::public::<V2>(&vault, "k"), Ok(public));
         assert_eq!(stored_kind(&vault, "k"), V2::KIND);
@@ -373,7 +416,7 @@ mod tests {
 
     #[test]
     fn migration_never_overwrites_a_concurrent_generate() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         let old = generate::<V1>(&vault, "k", 0).unwrap();
         RACE.with(|race| *race.borrow_mut() = Some((vault.clone(), "k")));
         // Reads the v1 key; its unseal generates a new v2 key before the
@@ -385,7 +428,7 @@ mod tests {
 
     #[test]
     fn flags_are_refused_unless_enforced() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         assert_eq!(
             generate::<V1>(&vault, "k", FLAG_APP_UNLOCK_REQUIRED),
             Err(KeyStoreError::UnsupportedFlags(0b10))
@@ -409,7 +452,7 @@ mod tests {
 
     #[test]
     fn device_lock() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         generate::<V1>(&vault, "locked", FLAG_DEVICE_UNLOCK_REQUIRED).unwrap();
         generate::<V1>(&vault, "open", 0).unwrap();
         vault.set_device_locked(true);
@@ -424,7 +467,7 @@ mod tests {
 
     #[test]
     fn malformed_missing_and_bad_names() {
-        let vault = Vault::memory();
+        let vault = Vault::new();
         vault.put("empty", 0, &[]).unwrap();
         vault.put("short", 0, &[9, b'a']).unwrap();
         for name in ["empty", "short"] {
@@ -447,7 +490,7 @@ mod tests {
 
     #[test]
     fn memory_vaults_are_separate() {
-        let (a, b) = (Vault::memory(), Vault::memory());
+        let (a, b) = (Vault::new(), Vault::new());
         generate::<V1>(&a, "k", 0).unwrap();
         assert_eq!(public::<V1>(&b, "k"), Err(KeyStoreError::NotFound));
     }
