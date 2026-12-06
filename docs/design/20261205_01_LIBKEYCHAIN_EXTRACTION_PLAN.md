@@ -1,7 +1,7 @@
 ---
 title: Extracting libkeychain, the one copy of the key-store code, from libdevice, libmobile and libhardline
 date: 2026-12-05
-status: Draft
+status: In implementation
 covers:
   - "A new public project, ~/src/libkeychain (github.com/flankrapp/libkeychain,
     MIT OR Apache-2.0), one crate, `libkeychain`"
@@ -201,3 +201,10 @@ The owner approved this plan on 2026-12-05 ("approve the libkeychain
 extraction plan"). It stays `Draft` until its first implementing commit,
 which sets `In implementation` and makes it immutable (Rule 1.5). Nothing
 else in it changes.
+
+## Amendment — 2026-12-05 19:14 EST: implementation started, and this document is now immutable
+
+The owner, 2026-12-05: "yes, start it in a subagent". Implementation
+starts with step 1, on the branch `extract`. From now on this document
+changes only by amendments, on the owner's explicit instruction (Rule
+1.5).
