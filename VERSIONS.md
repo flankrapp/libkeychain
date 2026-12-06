@@ -32,3 +32,13 @@ rev, so that a program builds one copy.
   `security-framework` 3. Empty on other hosts.
 - **Feature `memory`:** the module `memory`, `MemoryBackend` (`new`,
   `set_device_locked`, and `Backend`).
+
+## 0.1.1 — 2026-12-05 (tag `v0.1.1`)
+
+- **Changed, feature `macos-keychain`:** a Keychain call that fails with
+  `errSecInteractionNotAllowed` (-25308) in a program not signed with a
+  developer identity gives a `Platform` error whose text ends with the
+  command that unlocks the login Keychain for the session,
+  `security unlock-keychain ~/Library/Keychains/login.keychain-db`. Only
+  the text changes; the variant, the stored layouts and every other error
+  are as in 0.1.0.
