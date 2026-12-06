@@ -1,9 +1,11 @@
 //! The one copy of the key-store code shared by libdevice, libmobile and
 //! libhardline.
 //!
-//! * `vault`: the object-safe key-vault traits a key's user takes
-//!   (`KeyVault`, `BlobStore`, `NoiseKey`), with `NoiseSecret` and
-//!   `MemoryVault`.
+//! * [`vault`]: the object-safe key-vault traits a key's user takes
+//!   ([`KeyVault`](vault::KeyVault), [`BlobStore`](vault::BlobStore),
+//!   [`NoiseKey`](vault::NoiseKey)), with
+//!   [`NoiseSecret`](vault::NoiseSecret) and
+//!   [`MemoryVault`](vault::MemoryVault).
 //! * [`engine`]: the key-store engine, which seals a key of a kind
 //!   ([`SecretKey`](engine::SecretKey)) into a platform store and lends it
 //!   for one call ([`generate`](engine::generate),
@@ -28,3 +30,4 @@ pub mod engine;
 pub mod macos;
 #[cfg(feature = "memory")]
 pub mod memory;
+pub mod vault;
