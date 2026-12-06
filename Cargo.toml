@@ -1,0 +1,35 @@
+[package]
+name = "libkeychain"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Key-vault traits, a key-store engine over platform backends, and the macOS login-Keychain stores"
+repository = "https://github.com/flankrapp/libkeychain"
+readme = "README.md"
+keywords = ["keychain", "keystore", "secrets", "x25519", "noise"]
+categories = ["cryptography", "os::macos-apis"]
+publish = false
+
+[features]
+# The vault traits, the engine and the adapter are always built; none of
+# the platform stores is on by default.
+default = []
+# The `macos` module: the login Keychain's generic passwords as a key-store
+# backend (`KeychainBackend`) and a blob store (`KeychainBlobs`). Builds on
+# every host; empty off macOS.
+macos-keychain = ["dep:security-framework"]
+# `MemoryBackend`: an in-memory backend with a simulated device lock, for
+# tests and scripted runs.
+memory = []
+
+[dependencies]
+zeroize = { version = "1.8", features = ["derive"] }
+# The engine logs a failed migration rewrite.
+log = "0.4"
+# X25519 for NoiseSecret and the adapter's keys, with the version snow uses.
+curve25519-dalek = "4.1.3"
+# A new key from the OS random source.
+getrandom = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3", optional = true }
