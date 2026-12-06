@@ -74,3 +74,12 @@ that session, `security unlock-keychain
 from the desktop session needs none. The stored layouts and every other
 error are unchanged. Released as libkeychain 0.1.1, which libdevice 0.1.5
 and libmobile 0.5.6 pin in place of 0.1.0 before either is released.
+
+## 2026-12-05 20:12 EST — A note on when the extraction plan's status changed
+
+Plan: `docs/design/20261205_01_LIBKEYCHAIN_EXTRACTION_PLAN.md`. Its
+status change to `In implementation` and the amendment making it
+immutable were committed on their own, in 6d87726 (with the README row
+and the first CHANGES.md entry), not in the first commit implementing
+step 1 (fe076a0), as Critical Rule 3.2 asks. Both commits are pushed and
+stay as they are; this records the departure.
