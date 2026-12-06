@@ -24,5 +24,7 @@
 //! libraries it uses.
 
 pub mod engine;
+#[cfg(feature = "macos-keychain")]
+pub mod macos;
 #[cfg(feature = "memory")]
 pub mod memory;
