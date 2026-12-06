@@ -208,3 +208,45 @@ The owner, 2026-12-05: "yes, start it in a subagent". Implementation
 starts with step 1, on the branch `extract`. From now on this document
 changes only by amendments, on the owner's explicit instruction (Rule
 1.5).
+
+## Amendment — 2026-12-05 20:07 EST: libhardline at 0.2.0, with StaticKey for named key types
+
+The owner, 2026-12-05, of the options below: "option A, continue the
+libhardline migration".
+
+This replaces decision 6's "libhardline-core 0.1.1" item and step 8's
+heading and **Done when**. Decisions 1 to 5 and 7, and steps 1 to 7,
+stand.
+
+1. **Why.** libhardline-core has two blanket implementations of its
+   `StaticKey`: one for every `NoiseKey` that is `Send + Sync +
+   'static`, and one for `Arc<K>` of any `StaticKey`. They coexist only
+   while `NoiseKey` is libhardline-core's own trait. Re-exported from
+   libkeychain it is a foreign trait, and the compiler refuses the pair
+   (E0119: libkeychain could implement `NoiseKey` for `Arc<_>`).
+   Narrowing the second to `Arc<dyn StaticKey>` was tried and is
+   refused the same way.
+2. **The change.** The blanket implementation over `NoiseKey` is
+   replaced by `StaticKey` implementations for libhardline's three key
+   types, `NoiseSecret`, `StaticKeypair` and `VaultStaticKey`; the
+   implementation for `Arc<K>` stays. A key type from outside libhardline
+   that implements `NoiseKey` is no longer a `StaticKey` by itself: it is
+   wrapped in a `VaultStaticKey` or implements `StaticKey` directly.
+   libkeychain's `X25519<K>`, the key the engine unseals, is therefore
+   never a `StaticKey`. The closure-lending of keys (`with_secret`,
+   `with_key`) is unchanged. flankr at 0de7199 builds unchanged against
+   it, checked with a `[patch]` in a copy.
+3. **Versions.** Removing a public blanket implementation is not
+   strictly additive (Critical Rule 5.4), so libhardline-core releases
+   **0.2.0**, and under Rule 5.5 so do the crates that expose its types:
+   libhardline-server, libhardline-files, libhardline-tokio,
+   libhardline-async and libhardline. libhardline-proto,
+   libhardline-vpn and libhardline-jsonrpc stay at 0.1.0. This also
+   leaves unused the `libhardline-*-v0.1.1` tag names pushed and
+   withdrawn on 2026-11-19.
+4. **Step 8 becomes "libhardline 0.2.0".** **Done when:** every
+   libhardline test passes, the vault module's tests now passing in
+   libkeychain where they moved unchanged; flankr builds unchanged
+   against it; and a libhardline example run with `keychain` stores its
+   key in the login Keychain and reconnects with it after a restart.
+   Moving flankr onto libhardline 0.2.0 is not part of this plan.
