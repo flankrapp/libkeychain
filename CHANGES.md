@@ -57,3 +57,20 @@ departures made to carry out steps 1 to 4, each accepted by the lead:
 For step 7: the engine's `check_name` stays private to the crate, and
 libmobile's `Vault::named` checks its namespace with
 `libkeychain::vault::check_name`.
+
+## 2026-12-05 19:40 EST — The unlock command in Keychain errors from unsigned programs
+
+Not part of a plan: a small addition to the `macos` module asked for by
+the owner on 2026-12-05 ("can we print the unlock command on unsigned
+binaries (currently all of them)?"). When a Keychain call fails with
+`errSecInteractionNotAllowed` (-25308), as it does from an ssh session
+whose login Keychain is locked, and the running program is not signed
+with a developer identity (checked with `SecCodeCopySelf` and
+`SecCodeCheckValidity` against the requirement
+`anchor apple generic and certificate leaf[subject.OU] exists`), the
+error's text ends with the command that unlocks the login Keychain for
+that session, `security unlock-keychain
+~/Library/Keychains/login.keychain-db`, and says that a program started
+from the desktop session needs none. The stored layouts and every other
+error are unchanged. Released as libkeychain 0.1.1, which libdevice 0.1.5
+and libmobile 0.5.6 pin in place of 0.1.0 before either is released.
