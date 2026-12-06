@@ -21,4 +21,4 @@ Licensed under either of the Apache License, Version 2.0
 
 | Document | Date | Status | Decision |
 | --- | --- | --- | --- |
-| [Extracting libkeychain, the one copy of the key-store code, from libdevice, libmobile and libhardline](docs/design/20261205_01_LIBKEYCHAIN_EXTRACTION_PLAN.md) | 2026-12-05 | Draft | One public crate holds the vault traits, the key-store engine behind a `Backend` trait, and the macOS Keychain stores; libdevice, libmobile (keeping Android's Keystore) and libhardline (gaining a `keychain` feature for command-line programs) move onto one pinned rev with their APIs unchanged; awaiting the owner's approval. |
+| [Extracting libkeychain, the one copy of the key-store code, from libdevice, libmobile and libhardline](docs/design/20261205_01_LIBKEYCHAIN_EXTRACTION_PLAN.md) | 2026-12-05 | Draft | One public crate holds the vault traits, the key-store engine behind a `Backend` trait, and the macOS Keychain stores; libdevice, libmobile (keeping Android's Keystore) and libhardline (gaining a `keychain` feature for command-line programs) move onto one pinned rev with their APIs unchanged; approved by the owner, implementation not yet started. |

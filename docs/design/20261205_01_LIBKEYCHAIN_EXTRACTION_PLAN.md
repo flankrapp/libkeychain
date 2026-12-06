@@ -194,3 +194,10 @@ on with a feature.
    libhardline test passes unchanged, and a libhardline example run with
    `keychain` stores its key in the login Keychain and reconnects with
    it after a restart.
+
+## Amendment — 2026-12-05 19:13 EST: approved by the owner
+
+The owner approved this plan on 2026-12-05 ("approve the libkeychain
+extraction plan"). It stays `Draft` until its first implementing commit,
+which sets `In implementation` and makes it immutable (Rule 1.5). Nothing
+else in it changes.
