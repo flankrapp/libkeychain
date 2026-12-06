@@ -8,8 +8,8 @@
 //!   the data-protection Keychain, which an unsigned binary cannot use, so
 //!   `FLAG_DEVICE_UNLOCK_REQUIRED` is refused rather than accepted without
 //!   being enforced.
-//! * [`KeychainBlobs::new`]`(service)`: small named blobs, service
-//!   `<service>`, account the blob's name, data the bytes.
+//! * [`KeychainBlobs::new`]`(service)`: a [`BlobStore`] of small named
+//!   blobs, service `<service>`, account the blob's name, data the bytes.
 //!
 //! These are the layouts libdevice's `key_store::Vault::named` and
 //! `SecureStore::keychain` wrote, so items stored by them read unchanged.
@@ -18,10 +18,12 @@
 //! after a rebuild macOS asks once to allow access. From a session that
 //! cannot show that prompt (ssh, an agent's shell) writes fail with
 //! `errSecInteractionNotAllowed` (-25308), reported as
-//! [`KeyStoreError::Platform`].
+//! [`KeyStoreError::Platform`] or [`VaultError::Platform`].
 //!
 //! [`Backend`]: crate::engine::Backend
 //! [`KeyStoreError::Platform`]: crate::engine::KeyStoreError::Platform
+//! [`BlobStore`]: crate::vault::BlobStore
+//! [`VaultError::Platform`]: crate::vault::VaultError::Platform
 
 #[cfg(target_os = "macos")]
 pub use imp::{KeychainBackend, KeychainBlobs};
@@ -35,6 +37,7 @@ mod imp {
 
     use super::keychain;
     use crate::engine::{Backend, KeyStoreError, check_name};
+    use crate::vault::{self, BlobStore, VaultError};
 
     /// The login Keychain as a key-store [`Backend`]: service
     /// `<namespace>.keys`. A thin handle, cheap to clone, usable from any
@@ -112,23 +115,24 @@ mod imp {
                 service: service.into(),
             }
         }
+    }
 
-        /// The blob called `name`, or `None` if there is none.
-        pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, KeyStoreError> {
-            check_name(name)?;
-            keychain::get(&self.service, name).map_err(KeyStoreError::Platform)
+    /// Names are checked with [`check_name`](crate::vault::check_name); a
+    /// Keychain failure is [`VaultError::Platform`].
+    impl BlobStore for KeychainBlobs {
+        fn get(&self, name: &str) -> Result<Option<Vec<u8>>, VaultError> {
+            vault::check_name(name)?;
+            keychain::get(&self.service, name).map_err(VaultError::Platform)
         }
 
-        /// Store `bytes` as the blob called `name`, replacing any.
-        pub fn put(&self, name: &str, bytes: &[u8]) -> Result<(), KeyStoreError> {
-            check_name(name)?;
-            keychain::put(&self.service, name, bytes).map_err(KeyStoreError::Platform)
+        fn put(&self, name: &str, bytes: &[u8]) -> Result<(), VaultError> {
+            vault::check_name(name)?;
+            keychain::put(&self.service, name, bytes).map_err(VaultError::Platform)
         }
 
-        /// Remove the blob called `name`. `true` if there was one.
-        pub fn delete(&self, name: &str) -> Result<bool, KeyStoreError> {
-            check_name(name)?;
-            keychain::delete(&self.service, name).map_err(KeyStoreError::Platform)
+        fn delete(&self, name: &str) -> Result<bool, VaultError> {
+            vault::check_name(name)?;
+            keychain::delete(&self.service, name).map_err(VaultError::Platform)
         }
     }
 }
@@ -174,6 +178,7 @@ mod keychain {
 mod tests {
     use super::{KeychainBackend, KeychainBlobs, keychain};
     use crate::engine::{Backend, FLAG_DEVICE_UNLOCK_REQUIRED, KeyStoreError};
+    use crate::vault::{BlobStore, VaultError};
 
     #[test]
     fn names_are_checked_before_the_keychain() {
@@ -182,9 +187,9 @@ mod tests {
             Err(KeyStoreError::InvalidName)
         );
         let blobs = KeychainBlobs::new("libkeychain.test");
-        assert_eq!(blobs.get("a/b"), Err(KeyStoreError::InvalidName));
-        assert_eq!(blobs.put("", b""), Err(KeyStoreError::InvalidName));
-        assert_eq!(blobs.delete(".x"), Err(KeyStoreError::InvalidName));
+        assert_eq!(blobs.get("a/b"), Err(VaultError::InvalidName));
+        assert_eq!(blobs.put("", b""), Err(VaultError::InvalidName));
+        assert_eq!(blobs.delete(".x"), Err(VaultError::InvalidName));
     }
 
     #[test]
